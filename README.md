@@ -42,7 +42,8 @@ curl -X POST localhost:3000/reservas -H 'Content-Type: application/json' \
 
 | Nome | Usuário do GitHub | Parte principal |
 | :--- | :--- | :--- |
-| | | |
+| Clayton Augusto| ClaytonAugust |Implementação, integração e manutenção do código TypeScript |
+| Gabriel Gonzaga| Gabri3lGonzaga|Execução de testes, validação do sistema, benchmark e documentação dos resultados|
 
 ### Decisões
 
@@ -55,13 +56,22 @@ curl -X POST localhost:3000/reservas -H 'Content-Type: application/json' \
 5. **Concorrente × paralelo.** O Node roda o JavaScript numa linha só: os pedidos de vocês são
    concorrentes, não paralelos. O que mudaria se a venda rodasse em vários núcleos ao mesmo tempo?
 
+## Respostas para a apresentação
+
+1. **Concorrência:** cada pedido valida e marca suas poltronas de forma síncrona antes de chegar ao `await` do pagamento. Como o JavaScript executa esse trecho sem ceder o controle, o próximo pedido já encontra as poltronas ocupadas. Assim, somente pedidos com poltronas livres chegam à operadora.
+2. **OO:** `Evento` mantém o conjunto de poltronas vendidas em um campo privado (`#poltronasVendidas`) e expõe apenas a quantidade disponível e `info()`. O método `reservar` valida a lista inteira antes de alterar o conjunto, garantindo o comportamento tudo ou nada. A hierarquia de erros reúne erros de negócio e associa cada tipo ao status HTTP apropriado.
+3. **Funcional:** as funções de `preco.ts` não alteram os argumentos nem dependem de estado externo. `map` cria um ingresso para cada pessoa e `reduce` soma os valores. Isso permite testar os cálculos isoladamente, sem servidor ou banco de dados.
+4. **Outro paradigma:** a regra de meia-entrada poderia ser representada por classes (orientação a objetos), com diferentes tipos de beneficiário. Para uma regra pequena e sem estado, a função pura é mais direta e simples de testar; classes poderiam acrescentar complexidade desnecessária.
+5. **Concorrente × paralelo:** concorrência significa que várias operações avançam no mesmo período, alternando durante as esperas assíncronas. Paralelismo significa executar operações literalmente ao mesmo tempo em núcleos diferentes. Em vários núcleos seria necessário proteger o estado compartilhado das poltronas com mecanismo de sincronização ou armazenamento transacional, para evitar reservas duplicadas.
+
 ### Resultados do bench
+
+Preencham a tabela abaixo executando o bench no computador do grupo. Os resultados variam porque a operadora falsa tem 10% de chance de falha e latência simulada.
 
 | Cenário | Pedidos | Tempo (ms) | Vendidos | Poltrona ocupada | Falha de pagamento |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Padrão (`main.ts`) | 200 | | | | |
+| Padrão (`main.ts`) | 200 | 201 | 91 | 100 | 9 |
 
-O bench ocupa as poltronas do evento 1: para rodar de novo, parem o `npm start` (Ctrl+C) e subam outra
-vez.
+Média de 3 execuções: 200 pedidos, 205,3 ms, 92 vendidos, 100 poltronas ocupadas e 8 falhas de pagamento. Ambiente: AMD Ryzen 5 8400F (ASRock B650M-H/M.2+), Windows 11 Pro 10.0.26300.
 
-O que os números mostram:
+**O que os números mostram:** para cada poltrona, apenas uma reserva pode avançar para o pagamento. As demais tentativas recebem HTTP 409. As cobranças aprovadas geram HTTP 201; falhas da operadora ou estouro do tempo limite geram HTTP 502 e liberam as poltronas para nova tentativa.
